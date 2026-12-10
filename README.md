@@ -8,7 +8,7 @@ panel that updates tickets through the host API.
 | --- | --- |
 | `sidecar.plugin.json` | Manifest: id, version, `sidecarCompat: ^1.1.0`, `permissions`, `storage`, `pages`, `apiRoutes`, declarative `extensions` (`nav`, `dashboardWidgets`). |
 | `index.tsx` | Client half, bundled to `dist/client.mjs`: `N8nSyncPage` (`n8n-sync-home`) and `N8nSyncSummaryWidget` (`n8n-sync-summary`). Imports only `react`; icons are inline SVG. |
-| `server.ts` | Server half, bundled to `dist/server.mjs`: the five API handlers and the `n8n-sync-context` AI provider. Imports only `zod`. |
+| `server.ts` | Server half, bundled to `dist/server.mjs`: the five API handlers and the `n8n-sync-context` AI provider. Imports only `zod`; the n8n configuration is owned entirely here via `ctx.store` + `ctx.secrets`. |
 | `migrations/0001_init.sql` | The plugin's `n8n_sync_runs` table plus a `(created_at DESC)` index, unqualified SQL in its own schema. |
 
 ## What it contributes
@@ -26,13 +26,13 @@ panel that updates tickets through the host API.
 | --- | --- | --- | --- |
 | `GET` | `status` | `read` | Up to 25 recent runs, the open-ticket count (non-`done` among the first 50) and up to 10 recent tickets. |
 | `POST` | `runs/trigger` | `manage_settings` | Snapshots up to 200 current tickets, records a run row and returns `{ run }` (`201`). |
-| `GET` | `config` | `manage_settings` | The n8n integration config; secrets are reported as `hasRefreshSecret` / `hasTablesApiKey` only. |
-| `PUT` | `config` | `manage_settings` | Patches `refreshUrl`, `refreshSecret`, `tablesBaseUrl`, `tablesApiKey`; returns the refreshed config. |
+| `GET` | `config` | `manage_settings` | The stored config (`refreshUrl`, `tablesBaseUrl`) plus `hasRefreshSecret` / `hasTablesApiKey`; secret values are never returned. |
+| `PUT` | `config` | `manage_settings` | Patches `refreshUrl`, `refreshSecret`, `tablesBaseUrl`, `tablesApiKey` and returns `{ refreshUrl, hasRefreshSecret, tablesBaseUrl, hasTablesApiKey }`. |
 | `POST` | `tickets/:id/status` | `write` | Sets one ticket's status to `new`, `in_progress`, `waiting` or `done` via `ctx.host.tickets.updateStatus`; returns `{ ticket }`. |
 
 ## Run snapshots
 
-`POST runs/trigger` reads the n8n integration config (`ctx.host.settings.getIntegration('n8n')`), reads up to 200 tickets
+`POST runs/trigger` reads the plugin's own n8n configuration (`ctx.store` + `ctx.secrets`), reads up to 200 tickets
 (`ctx.host.tickets.list({ limit: 200 })`) and inserts one `n8n_sync_runs` row:
 
 - `triggered_by` — the host-established actor (display name, else user id);
@@ -45,17 +45,27 @@ host ticket; it records what Sidecar would hand to n8n so the history is auditab
 
 ## Configuration
 
-The form edits the host's shared n8n integration settings through the administrator-only host bridge:
+The plugin is **self-contained**: it owns its n8n URLs and secrets and never calls `ctx.host.settings`. Nothing here is
+shared with the host's own n8n integration rows, so installing, reinstalling or purging this plugin cannot disturb them.
+
+| Storage | Key | Contents |
+| --- | --- | --- |
+| `ctx.store` (shared record) | `collection: 'config'`, `key: 'n8n'` | `{ refreshUrl, tablesBaseUrl }` — non-secret URLs, merged on write. |
+| `ctx.secrets` | `n8n_refresh_secret` | The refresh webhook secret. Write-only. |
+| `ctx.secrets` | `n8n_tables_api_key` | The n8n Data Tables API key. Write-only. |
 
 | Field | Meaning |
 | --- | --- |
 | `refreshUrl` | The n8n refresh webhook URL (`http(s)` or empty). |
-| `refreshSecret` | The refresh webhook secret. Write-only: a blank field keeps the stored value. |
+| `refreshSecret` | The refresh webhook secret. Write-only: omitted keeps the stored value, `""` deletes it. |
 | `tablesBaseUrl` | Base URL used for n8n Data Tables reads. |
-| `tablesApiKey` | n8n Data Tables API key. Write-only: a blank field keeps the stored value. |
+| `tablesApiKey` | n8n Data Tables API key. Write-only: omitted keeps the stored value, `""` deletes it. |
 
-Secrets are **never returned** by the API — only `hasRefreshSecret` / `hasTablesApiKey` booleans. The host trims and caps
-every value at 512 characters, and the host's `saveIntegration` decides how an empty secret behaves (keep the stored one).
+URLs are trimmed and capped at 512 characters; a non-empty value must be a real `http(s)` URL with a host and without
+embedded credentials, and an empty string clears the stored value. An omitted secret keeps its stored value (the form
+only sends a non-blank field), while an explicit empty string deletes it. Secrets are **never returned** by the API —
+only `hasRefreshSecret` / `hasTablesApiKey` booleans. Secret writes (`ctx.secrets.set` / `.delete`) are administrator-only
+on the host side, so a non-administrator cannot change or clear a secret even if a route ever allowed the call.
 
 ## Privacy and permissions
 
@@ -63,8 +73,8 @@ every value at 512 characters, and the host's `saveIntegration` decides how an e
   priority, updated timestamp) — no requester names, contact ids or descriptions.
 - Ticket status writes go through `ctx.host.tickets.updateStatus`, which enforces the `write` permission and stamps
   `updatedAt` / `closedAt`; the plugin never touches a ticket table directly.
-- The n8n configuration is administrator-only on both layers: the manifest routes require `manage_settings` **and** the
-  host bridge refuses non-administrators.
+- The n8n configuration is administrator-only on both layers: the manifest routes require `manage_settings` **and**
+  `ctx.secrets` refuses `set` / `delete` to non-administrators.
 - `permissions` in the manifest is review metadata, not a sandbox: a plugin is trusted code.
 
 ## Install
@@ -76,7 +86,8 @@ every value at 512 characters, and the host's `saveIntegration` decides how an e
 4. Open **n8n Sync** in the navigation or go to `/p/plugin.n8n-sync`.
 
 Reinstall the folder after edits; bump `version` when behaviour changes. Add `0002_*.sql` for new migrations — never edit
-an applied one.
+an applied one. The n8n configuration is plugin-owned (`ctx.store` record `config`/`n8n` plus the two `ctx.secrets` keys),
+so a reinstall keeps it and a purge with "permanently delete records" removes it.
 
 ## Honest limits
 

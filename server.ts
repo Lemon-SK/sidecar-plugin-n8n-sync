@@ -11,9 +11,14 @@
  *    the plugin is disabled, and a statement must contain exactly one SQL statement.
  *  - `ctx.host.tickets.list({ limit })` — read-only ticket projection; `ctx.host.tickets.updateStatus(id, status)` — the
  *    host-owned ticket status write (the host enforces `write` and stamps `updatedAt`/`closedAt`).
- *  - `ctx.host.settings.getIntegration('n8n')` / `saveIntegration('n8n', patch)` — administrator-only n8n configuration
- *    bridge. Secrets are NEVER returned: the host answers with `hasRefreshSecret` / `hasTablesApiKey` booleans instead.
+ *  - `ctx.store.get/set(collection, key, value)` — the plugin's zero-DDL record store. The non-secret n8n URLs are ONE
+ *    shared record (`collection: 'config'`, `key: 'n8n'`).
+ *  - `ctx.secrets.has/set/delete(key)` — server-only secret storage owned by this plugin: `n8n_refresh_secret` and
+ *    `n8n_tables_api_key`. Values are write-only, so the routes report `hasRefreshSecret` / `hasTablesApiKey` booleans.
  *  - `ctx.actor` (host-established), `ctx.params`, `ctx.query`, `ctx.body`, `ctx.method`, `ctx.path`.
+ *
+ * The n8n configuration is owned 100% here: this file never calls `ctx.host.settings`, so the plugin can be installed,
+ * inspected and purged without touching the host's own integration rows.
  *
  * The import rules of the runtime server bundler are strict on purpose: only RELATIVE files and `zod` may be imported.
  * No `node:*`, no npm packages, no dynamic `import()`, no `require`.
@@ -51,10 +56,21 @@ type PluginHost = {
         list(options?: { limit?: number; offset?: number; status?: TicketStatus }): Promise<HostTicket[]>;
         updateStatus(id: string, status: TicketStatus): Promise<HostTicket | null>;
     };
-    settings?: {
-        getIntegration(kind: 'n8n'): Promise<Record<string, unknown>>;
-        saveIntegration(kind: 'n8n', patch: Record<string, unknown>): Promise<unknown>;
-    };
+};
+
+/** One `ctx.store` record: `data` is the stored JSON value. */
+type PluginStoreRecord<T = unknown> = { readonly key?: string; readonly data?: T };
+
+type PluginStore = {
+    get<T = unknown>(collection: string, key: string, options?: { personal?: boolean }): Promise<PluginStoreRecord<T> | null>;
+    set<T = unknown>(collection: string, key: string, data: T, options?: { personal?: boolean }): Promise<PluginStoreRecord<T>>;
+};
+
+/** `ctx.secrets` keeps values server-only; `has` is the only safe answer for an administrator UI. */
+type PluginSecrets = {
+    has(key: string): Promise<boolean>;
+    set(key: string, value: string): Promise<void>;
+    delete(key: string): Promise<boolean>;
 };
 
 type RouteContext = {
@@ -66,6 +82,8 @@ type RouteContext = {
     readonly body?: unknown;
     readonly actor?: Actor;
     readonly db?: SqlDatabase;
+    readonly store?: PluginStore;
+    readonly secrets?: PluginSecrets;
     readonly host?: PluginHost;
 };
 
@@ -94,7 +112,7 @@ const actorLabel = (actor: Actor): string => {
 const errorCode = (error: unknown): string =>
     isRecord(error) && typeof error.code === 'string' ? error.code : '';
 
-/** A host refusal (`forbidden`) is a 403; every other host failure degrades to `503 unavailable`. */
+/** A refusal (`forbidden`, from the host or the secret scope) is a 403; every other failure degrades to `503`. */
 const hostFailure = (error: unknown) =>
     (errorCode(error) === 'forbidden' ? fail(403, 'forbidden') : fail(503, 'unavailable'));
 
@@ -145,8 +163,19 @@ const ticketProjection = (value: unknown): TicketSummary | null => {
 };
 
 /* -------------------------------------------------------------------------- */
-/* n8n integration configuration (secrets stay write-only on the host)        */
+/* n8n configuration, owned entirely by this plugin                           */
 /* -------------------------------------------------------------------------- */
+
+/**
+ * Storage split: the non-secret URLs are one SHARED `ctx.store` record (`collection: 'config'`, `key: 'n8n'`); the two
+ * secrets live in `ctx.secrets` under their own keys. Nothing in this file reads or writes `ctx.host.settings`.
+ */
+const CONFIG_COLLECTION = 'config';
+const CONFIG_KEY = 'n8n';
+const REFRESH_SECRET_KEY = 'n8n_refresh_secret';
+const TABLES_API_KEY = 'n8n_tables_api_key';
+const MAX_URL_LENGTH = 512;
+const MAX_SECRET_LENGTH = 512;
 
 type N8nConfig = {
     refreshUrl: string;
@@ -155,20 +184,71 @@ type N8nConfig = {
     hasTablesApiKey: boolean;
 };
 
-const normalizeConfig = (value: unknown): N8nConfig => {
+/** The stored URL half; an absent or malformed record degrades to empty fields instead of failing the read. */
+const urlConfig = (value: unknown): Pick<N8nConfig, 'refreshUrl' | 'tablesBaseUrl'> => {
     const record = isRecord(value) ? value : {};
     return {
-        refreshUrl: typeof record.refreshUrl === 'string' ? record.refreshUrl.slice(0, 512) : '',
-        hasRefreshSecret: record.hasRefreshSecret === true,
-        tablesBaseUrl: typeof record.tablesBaseUrl === 'string' ? record.tablesBaseUrl.slice(0, 512) : '',
-        hasTablesApiKey: record.hasTablesApiKey === true,
+        refreshUrl: typeof record.refreshUrl === 'string' ? record.refreshUrl.slice(0, MAX_URL_LENGTH) : '',
+        tablesBaseUrl: typeof record.tablesBaseUrl === 'string' ? record.tablesBaseUrl.slice(0, MAX_URL_LENGTH) : '',
     };
 };
 
-/** An empty string clears a URL; anything else must be http(s). Secrets are write-only and may stay empty (= keep). */
-const urlField = z.string().trim().max(512)
-    .refine(value => value === '' || /^https?:\/\/\S+$/i.test(value), 'Expected an http(s) URL.');
-const secretField = z.string().max(512);
+/**
+ * `ctx.store` and `ctx.secrets` arrive as `unknown` on the documented context, so both are narrowed once here: a
+ * missing, incomplete or disabled scope answers exactly like a missing database (`503 unavailable`).
+ */
+const configStorage = (ctx: RouteContext): { store: PluginStore; secrets: PluginSecrets } | null => {
+    const { store, secrets } = ctx;
+    if (!store || typeof store.get !== 'function' || typeof store.set !== 'function') return null;
+    if (!secrets || typeof secrets.has !== 'function' || typeof secrets.set !== 'function'
+        || typeof secrets.delete !== 'function') return null;
+    return { store, secrets };
+};
+
+/** Every read answers from the same two sources: the shared URL record and the write-only secret keys. */
+const readConfig = async (store: PluginStore, secrets: PluginSecrets): Promise<N8nConfig> => {
+    const saved = await store.get<unknown>(CONFIG_COLLECTION, CONFIG_KEY);
+    const urls = urlConfig(saved?.data);
+    const [hasRefreshSecret, hasTablesApiKey] = await Promise.all([
+        secrets.has(REFRESH_SECRET_KEY),
+        secrets.has(TABLES_API_KEY),
+    ]);
+    return { ...urls, hasRefreshSecret, hasTablesApiKey };
+};
+
+/**
+ * A provided secret replaces the stored one; a blank value removes it (`ctx.secrets.delete`); an omitted field is left
+ * untouched, so a write-only form never clears a secret by accident.
+ */
+const writeSecret = async (secrets: PluginSecrets, key: string, value: string | undefined): Promise<void> => {
+    if (value === undefined) return;
+    if (value.trim().length === 0) {
+        await secrets.delete(key);
+        return;
+    }
+    await secrets.set(key, value);
+};
+
+/**
+ * A URL field: an empty string clears the value; anything else must be a real `http(s)` URL with a host and WITHOUT
+ * embedded credentials, so a webhook URL can never smuggle a user/password pair into storage.
+ */
+const isHttpUrl = (value: string): boolean => {
+    if (value.length === 0 || value.length > MAX_URL_LENGTH) return false;
+    try {
+        const parsed = new URL(value);
+        return (parsed.protocol === 'http:' || parsed.protocol === 'https:')
+            && parsed.username.length === 0
+            && parsed.password.length === 0
+            && parsed.hostname.length > 0;
+    } catch {
+        return false;
+    }
+};
+
+const urlField = z.string().trim().max(MAX_URL_LENGTH)
+    .refine(value => value === '' || isHttpUrl(value), 'Expected an http(s) URL without credentials.');
+const secretField = z.string().max(MAX_SECRET_LENGTH);
 
 const configSchema = z.object({
     refreshUrl: urlField.optional(),
@@ -243,13 +323,13 @@ const getStatus = async (raw: unknown) => {
 const triggerRun = async (raw: unknown) => {
     const ctx = asContext(raw);
     const database = ctx.db;
-    const settings = ctx.host?.settings;
+    const storage = configStorage(ctx);
     if (!database) return fail(503, 'unavailable');
-    if (!settings) return fail(503, 'unavailable');
+    if (!storage) return fail(503, 'unavailable');
 
     let config: N8nConfig;
     try {
-        config = normalizeConfig(await settings.getIntegration('n8n'));
+        config = await readConfig(storage.store, storage.secrets);
     } catch (error) {
         return hostFailure(error);
     }
@@ -281,36 +361,47 @@ const triggerRun = async (raw: unknown) => {
     }
 };
 
-/** GET config — the administrator's n8n configuration. Secrets are reported as `has*` booleans only. */
+/** GET config — this plugin's own n8n configuration. Secrets are reported as `has*` booleans only. */
 const getConfig = async (raw: unknown) => {
     const ctx = asContext(raw);
-    const settings = ctx.host?.settings;
-    if (!settings) return fail(503, 'unavailable');
+    const storage = configStorage(ctx);
+    if (!storage) return fail(503, 'unavailable');
     try {
-        return ok({ config: normalizeConfig(await settings.getIntegration('n8n')) });
+        return ok(await readConfig(storage.store, storage.secrets));
     } catch (error) {
         return hostFailure(error);
     }
 };
 
-/** PUT config — patch the n8n configuration; an empty secret keeps the stored one (write-only secrets). */
+/**
+ * PUT config — patch this plugin's n8n configuration.
+ *
+ * URLs are merged into the shared `ctx.store` record; a supplied secret is written with `ctx.secrets.set` and a blank one
+ * is removed with `ctx.secrets.delete`. Omitted fields keep their stored value.
+ */
 const saveConfig = async (raw: unknown) => {
     const ctx = asContext(raw);
-    const settings = ctx.host?.settings;
-    if (!settings) return fail(503, 'unavailable');
+    const storage = configStorage(ctx);
+    if (!storage) return fail(503, 'unavailable');
 
     const parsed = configSchema.safeParse(ctx.body);
     if (!parsed.success) return fail(400, 'invalid_request');
-    const patch: Record<string, unknown> = {};
-    if (parsed.data.refreshUrl !== undefined) patch.refreshUrl = parsed.data.refreshUrl;
-    if (parsed.data.refreshSecret !== undefined) patch.refreshSecret = parsed.data.refreshSecret;
-    if (parsed.data.tablesBaseUrl !== undefined) patch.tablesBaseUrl = parsed.data.tablesBaseUrl;
-    if (parsed.data.tablesApiKey !== undefined) patch.tablesApiKey = parsed.data.tablesApiKey;
-    if (Object.keys(patch).length === 0) return fail(400, 'invalid_request');
+    const { refreshUrl, refreshSecret, tablesBaseUrl, tablesApiKey } = parsed.data;
+    if (refreshUrl === undefined && refreshSecret === undefined
+        && tablesBaseUrl === undefined && tablesApiKey === undefined) return fail(400, 'invalid_request');
 
     try {
-        await settings.saveIntegration('n8n', patch);
-        return ok({ config: normalizeConfig(await settings.getIntegration('n8n')) });
+        if (refreshUrl !== undefined || tablesBaseUrl !== undefined) {
+            const saved = await storage.store.get<unknown>(CONFIG_COLLECTION, CONFIG_KEY);
+            const current = urlConfig(saved?.data);
+            await storage.store.set(CONFIG_COLLECTION, CONFIG_KEY, {
+                refreshUrl: refreshUrl !== undefined ? refreshUrl : current.refreshUrl,
+                tablesBaseUrl: tablesBaseUrl !== undefined ? tablesBaseUrl : current.tablesBaseUrl,
+            });
+        }
+        await writeSecret(storage.secrets, REFRESH_SECRET_KEY, refreshSecret);
+        await writeSecret(storage.secrets, TABLES_API_KEY, tablesApiKey);
+        return ok(await readConfig(storage.store, storage.secrets));
     } catch (error) {
         return hostFailure(error);
     }

@@ -117,8 +117,9 @@ const parseStatus = (body: unknown): {
 const parseConfig = (body: unknown): { config: N8nConfig; error: string | null } => {
     if (!isRecord(body)) return { config: EMPTY_CONFIG, error: 'unavailable' };
     const error = typeof body.error === 'string' ? body.error : null;
-    if (!isRecord(body.config)) return { config: EMPTY_CONFIG, error: error ?? 'unavailable' };
-    const record = body.config;
+    if (error) return { config: EMPTY_CONFIG, error };
+    // The routes answer with the flat config object; a nested `{ config }` body is still accepted.
+    const record = isRecord(body.config) ? body.config : body;
     return {
         config: {
             refreshUrl: typeof record.refreshUrl === 'string' ? record.refreshUrl : '',
@@ -698,7 +699,7 @@ export const N8nSyncPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps) 
 
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <p className="text-[11px] leading-4 text-zinc-500">
-                                Saving updates the host’s shared n8n integration settings.
+                                Saved in this plugin’s own settings store. Secrets never leave the server.
                             </p>
                             <button
                                 type="button"
