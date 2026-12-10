@@ -1,0 +1,45 @@
+{
+  "id": "plugin.n8n-sync",
+  "name": "n8n Ticket Sync",
+  "description": "n8n ticket synchronization console, webhook configuration, run history, and ticket status sync.",
+  "version": "1.0.0",
+  "sidecarCompat": "^1.1.0",
+  "defaultState": "disabled",
+  "permissions": ["read", "write", "manage_settings"],
+  "storage": { "schema": true, "kv": true },
+  "extensionPoints": {
+    "nav": ["n8n-sync-nav"],
+    "dashboardWidgets": ["n8n-sync-summary"],
+    "aiContextProviders": ["n8n-sync-context"]
+  },
+  "pages": [
+    {
+      "id": "n8n-sync-home",
+      "path": "",
+      "label": "n8n Ticket Sync",
+      "description": "n8n synchronization runs, webhook settings, and ticket status controls."
+    }
+  ],
+  "apiRoutes": [
+    { "id": "get-status", "method": "GET", "path": "status", "requiresPermission": "read" },
+    { "id": "trigger-run", "method": "POST", "path": "runs/trigger", "requiresPermission": "manage_settings" },
+    { "id": "get-config", "method": "GET", "path": "config", "requiresPermission": "manage_settings" },
+    { "id": "save-config", "method": "PUT", "path": "config", "requiresPermission": "manage_settings" },
+    { "id": "update-ticket-status", "method": "POST", "path": "tickets/:id/status", "requiresPermission": "write" }
+  ],
+  "extensions": {
+    "nav": [
+      { "id": "n8n-sync-nav", "label": "n8n Sync", "href": "/p/plugin.n8n-sync", "requiresPermission": "manage_settings" }
+    ],
+    "dashboardWidgets": [
+      {
+        "id": "n8n-sync-summary",
+        "label": "n8n Ticket Sync",
+        "description": "Latest n8n synchronization run and open tickets at a glance.",
+        "placement": "main",
+        "span": 1,
+        "requiresPermission": "read"
+      }
+    ]
+  }
+}
