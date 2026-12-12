@@ -2,7 +2,7 @@
   "id": "plugin.n8n-sync",
   "name": "n8n Ticket Sync",
   "description": "n8n ticket synchronization console, webhook configuration, run history, and ticket status sync.",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "sidecarCompat": "^1.1.0",
   "defaultState": "disabled",
   "dependencies": ["plugin.tickets"],
