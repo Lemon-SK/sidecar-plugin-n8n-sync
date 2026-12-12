@@ -169,43 +169,36 @@ const shortRunId = (value: string): string => (value.length > 14 ? `${value.slic
 const iconClass = 'h-3.5 w-3.5 shrink-0';
 
 const RefreshIcon = () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={iconClass} aria-hidden="true">
+    <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={iconClass} aria-hidden="true">
         <path d="M21 12a9 9 0 1 1-3.1-6.7" />
         <path d="M21 4v5h-5" />
     </svg>
 );
 
 const ClockIcon = () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={iconClass} aria-hidden="true">
+    <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={iconClass} aria-hidden="true">
         <circle cx="12" cy="12" r="9" />
         <path d="M12 7v5l3 2" />
     </svg>
 );
 
 const TicketIcon = () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={iconClass} aria-hidden="true">
+    <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={iconClass} aria-hidden="true">
         <path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v1a2 2 0 0 0 0 6v1a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-1a2 2 0 0 0 0-6V8Z" />
         <path d="M12 6v12" strokeDasharray="2 3" />
     </svg>
 );
 
 const HistoryIcon = () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={iconClass} aria-hidden="true">
+    <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={iconClass} aria-hidden="true">
         <path d="M3 12a9 9 0 1 0 9-9 9.2 9.2 0 0 0-6.4 2.6L3 8" />
         <path d="M3 3v5h5" />
         <path d="M12 8v4l3 2" />
     </svg>
 );
 
-const ShieldIcon = () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={iconClass} aria-hidden="true">
-        <path d="M12 3l7 3v6c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6l7-3Z" />
-        <path d="M9.5 12l1.8 1.8L15 10" />
-    </svg>
-);
-
 const ArrowUpRightIcon = () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={iconClass} aria-hidden="true">
+    <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={iconClass} aria-hidden="true">
         <path d="M7 17 17 7" />
         <path d="M8 7h9v9" />
     </svg>
@@ -250,14 +243,6 @@ const RunStatusPill = ({ status }: { status: string }) => (
     </span>
 );
 
-const Stat = ({ label, value, hint }: { label: string; value: string; hint?: string }) => (
-    <div className="app-panel-muted flex flex-col gap-1 p-3">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">{label}</p>
-        <p className="text-base font-semibold text-zinc-900 dark:text-zinc-100">{value}</p>
-        {hint && <p className="text-[11px] leading-4 text-zinc-500">{hint}</p>}
-    </div>
-);
-
 /* -------------------------------------------------------------------------- */
 /* pages — n8n Ticket Sync console                                            */
 /* -------------------------------------------------------------------------- */
@@ -287,7 +272,9 @@ export const N8nSyncPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps) 
     const [ticketError, setTicketError] = useState<string | null>(null);
     const [subpathLabel, setSubpathLabel] = useState('');
 
-    const latestRun = runs.length > 0 ? runs[0]! : null;
+
+    const refreshReady = configState === 'ready' && config.refreshUrl.trim().length > 0;
+    const tablesReady = configState === 'ready' && config.tablesBaseUrl.trim().length > 0;
 
     const loadStatus = useCallback(async () => {
         setStatusError(null);
@@ -412,70 +399,215 @@ export const N8nSyncPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps) 
     };
 
     return (
-        <section
-            className="flex flex-col gap-4"
-            data-plugin-extension="n8n-sync-home"
-            data-n8n-subpath={subpathLabel}
-        >
-            <div className="app-panel flex flex-col gap-4 p-4 sm:p-5">
-                <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex min-w-0 flex-col gap-1">
-                        <p className="app-eyebrow">Integrations</p>
-                        <h2 className="app-title">n8n Ticket Sync</h2>
-                        <p className="app-subtitle">
-                            Record ticket snapshots for n8n, review the run history and keep the n8n integration
-                            configuration in one place. Ticket status writes go through the host — this plugin never
-                            writes a ticket row itself.
+        <div className="space-y-6" data-plugin-extension="n8n-sync-home" data-n8n-subpath={subpathLabel}>
+            {/* ------------------------------- readiness ------------------------------- */}
+            <div className="space-y-3">
+                <div className="grid gap-3 md:grid-cols-2">
+                    <div className="app-panel-muted p-3 text-sm">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                                <span
+                                    className={`inline-block h-2 w-2 rounded-full ${refreshReady ? 'bg-green-500' : 'bg-amber-500'}`}
+                                    aria-hidden="true"
+                                    data-n8n-readiness="refresh"
+                                />
+                                <span className="font-medium text-zinc-100">Refresh webhook</span>
+                            </div>
+                            <span className="text-[11px] uppercase tracking-wide text-zinc-500">
+                                {refreshReady ? 'ready' : 'unconfigured'}
+                            </span>
+                        </div>
+                        <p className="mt-1 text-[11px] leading-5 text-zinc-500">
+                            {refreshReady
+                                ? 'Configured. The snapshot records tickets and can ask n8n for a live refresh.'
+                                : 'No webhook URL saved yet. A snapshot still records the current ticket state.'}
                         </p>
                     </div>
+                    <div className="app-panel-muted p-3 text-sm">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                                <span
+                                    className={`inline-block h-2 w-2 rounded-full ${tablesReady ? 'bg-green-500' : 'bg-amber-500'}`}
+                                    aria-hidden="true"
+                                    data-n8n-readiness="tables"
+                                />
+                                <span className="font-medium text-zinc-100">Data tables</span>
+                            </div>
+                            <span className="text-[11px] uppercase tracking-wide text-zinc-500">
+                                {tablesReady ? 'ready' : 'unconfigured'}
+                            </span>
+                        </div>
+                        <p className="mt-1 text-[11px] leading-5 text-zinc-500">
+                            {tablesReady
+                                ? 'Configured. Stored reads use the n8n Data Tables base URL and API key.'
+                                : 'No Data Tables URL saved yet. Stored reads stay unavailable until one is set.'}
+                        </p>
+                    </div>
+                </div>
+                <div className="flex justify-end">
                     <button
                         type="button"
                         onClick={() => { void trigger(); }}
                         disabled={triggering}
                         data-n8n-trigger
-                        className="app-primary-button shrink-0 text-xs"
+                        className="app-primary-button app-touch-target shrink-0"
                     >
                         <RefreshIcon />
                         {triggering ? 'Recording snapshot…' : 'Run Sync Snapshot'}
                     </button>
-                </header>
-
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <Stat
-                        label="Latest run"
-                        value={loading ? 'Loading…' : latestRun ? latestRun.status : 'No runs yet'}
-                        hint={latestRun ? formatWhen(latestRun.created_at) : 'Trigger the first snapshot above.'}
-                    />
-                    <Stat
-                        label="Open tickets"
-                        value={openTickets === null ? 'Unavailable' : String(openTickets)}
-                        hint={openTickets === null ? 'Ticket data could not be read.' : 'Tickets not marked done (first 50).'}
-                    />
-                    <Stat
-                        label="Runs recorded"
-                        value={loading ? '…' : String(runs.length)}
-                        hint="Most recent 25 runs are listed below."
-                    />
                 </div>
-
-                {notice && (
-                    <p role="status" data-n8n-notice className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2 text-xs leading-5 text-emerald-800 dark:text-emerald-300">
-                        {notice}
-                    </p>
-                )}
-                {statusError && (
-                    <p role="alert" data-n8n-error className="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-xs leading-5 text-red-700 dark:text-red-300">
-                        {statusError}
-                    </p>
-                )}
             </div>
 
+            {notice && (
+                <p role="status" data-n8n-notice className="rounded-lg border border-green-600/50 p-3 text-sm text-green-500">
+                    {notice}
+                </p>
+            )}
+            {statusError && (
+                <p role="alert" data-n8n-error className="rounded-lg border border-red-500/40 p-3 text-sm text-red-500">
+                    {statusError}
+                </p>
+            )}
+
+            {/* ------------------------------ configuration ----------------------------- */}
+            <section className="app-panel p-5 sm:p-6 space-y-6">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                        <p className="app-section-label">n8n integration</p>
+                        <h2 className="mt-1 text-xl font-semibold text-white">Configuration</h2>
+                        <p className="mt-1 text-sm leading-6 text-zinc-500">
+                            Values saved in this plugin’s own settings store. Secrets never leave the server and are never
+                            returned by the API.
+                        </p>
+                    </div>
+                    <span className="text-[11px] uppercase tracking-wide text-zinc-500">Administrator only</span>
+                </div>
+
+                {configState === 'forbidden' ? (
+                    <p
+                        className="rounded-lg border border-zinc-800 bg-zinc-900/40 px-3 py-2 text-sm leading-5 text-zinc-400"
+                        data-n8n-config-forbidden
+                    >
+                        Administrator access is required to read or change the n8n integration configuration.
+                    </p>
+                ) : configState === 'loading' ? (
+                    <p className="text-sm leading-5 text-zinc-500" data-n8n-config-loading>Loading configuration…</p>
+                ) : (
+                    <>
+                        <div className="border-t border-zinc-800 pt-5">
+                            <p className="app-section-label">Refresh webhook</p>
+                            <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <label className="flex flex-col gap-1.5">
+                                    <span className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">Refresh webhook URL</span>
+                                    <input
+                                        value={refreshUrl}
+                                        onChange={event => setRefreshUrl(event.target.value.slice(0, MAX_URL_LENGTH))}
+                                        maxLength={MAX_URL_LENGTH}
+                                        placeholder="https://n8n.example.com/webhook/ticket-refresh"
+                                        spellCheck={false}
+                                        disabled={savingConfig}
+                                        data-n8n-config-refresh-url
+                                        className="app-control w-full px-3 py-2 font-mono text-xs"
+                                    />
+                                    <span className="text-[11px] leading-4 text-zinc-500">
+                                        Leave empty to record snapshots without a configured n8n webhook.
+                                    </span>
+                                </label>
+
+                                <label className="flex flex-col gap-1.5">
+                                    <span className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">Refresh webhook secret</span>
+                                    <input
+                                        type="password"
+                                        value={refreshSecret}
+                                        onChange={event => setRefreshSecret(event.target.value.slice(0, MAX_URL_LENGTH))}
+                                        maxLength={MAX_URL_LENGTH}
+                                        autoComplete="new-password"
+                                        placeholder={config.hasRefreshSecret ? 'Stored — leave blank to keep' : 'Not set'}
+                                        disabled={savingConfig}
+                                        data-n8n-config-refresh-secret
+                                        className="app-control w-full px-3 py-2 font-mono text-xs"
+                                    />
+                                    <span className="text-[11px] leading-4 text-zinc-500">
+                                        {config.hasRefreshSecret ? 'A secret is stored. It is never returned by the API.' : 'No secret stored yet. It is never returned by the API.'}
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div className="border-t border-zinc-800 pt-5">
+                            <p className="app-section-label">n8n data tables</p>
+                            <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <label className="flex flex-col gap-1.5">
+                                    <span className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">n8n tables base URL</span>
+                                    <input
+                                        value={tablesBaseUrl}
+                                        onChange={event => setTablesBaseUrl(event.target.value.slice(0, MAX_URL_LENGTH))}
+                                        maxLength={MAX_URL_LENGTH}
+                                        placeholder="https://n8n.example.com/api/v1"
+                                        spellCheck={false}
+                                        disabled={savingConfig}
+                                        data-n8n-config-tables-url
+                                        className="app-control w-full px-3 py-2 font-mono text-xs"
+                                    />
+                                    <span className="text-[11px] leading-4 text-zinc-500">
+                                        Base URL used for n8n Data Tables reads.
+                                    </span>
+                                </label>
+
+                                <label className="flex flex-col gap-1.5">
+                                    <span className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">n8n tables API key</span>
+                                    <input
+                                        type="password"
+                                        value={tablesApiKey}
+                                        onChange={event => setTablesApiKey(event.target.value.slice(0, MAX_URL_LENGTH))}
+                                        maxLength={MAX_URL_LENGTH}
+                                        autoComplete="new-password"
+                                        placeholder={config.hasTablesApiKey ? 'Stored — leave blank to keep' : 'Not set'}
+                                        disabled={savingConfig}
+                                        data-n8n-config-tables-key
+                                        className="app-control w-full px-3 py-2 font-mono text-xs"
+                                    />
+                                    <span className="text-[11px] leading-4 text-zinc-500">
+                                        {config.hasTablesApiKey ? 'An API key is stored. It is never returned by the API.' : 'No API key stored yet. It is never returned by the API.'}
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 border-t border-zinc-800 pt-5">
+                            <button
+                                type="button"
+                                onClick={() => { void saveConfig(); }}
+                                disabled={savingConfig}
+                                data-n8n-config-save
+                                className="app-primary-button text-sm"
+                            >
+                                {savingConfig ? 'Saving…' : 'Save configuration'}
+                            </button>
+                            <span aria-live="polite" className="text-sm">
+                                {configSaved && (
+                                    <span data-n8n-config-saved className="text-green-500">
+                                        Saved. New values apply to the next request.
+                                    </span>
+                                )}
+                                {configError && (
+                                    <span role="alert" data-n8n-config-error className="text-red-500">
+                                        {configError}
+                                    </span>
+                                )}
+                            </span>
+                        </div>
+                    </>
+                )}
+            </section>
+
+            {/* --------------------------- runs and recent tickets --------------------------- */}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-                <div className="app-panel flex flex-col gap-3 p-4 sm:p-5 lg:col-span-3">
+                <section className="app-panel flex flex-col gap-3 p-5 sm:p-6 lg:col-span-3">
                     <header className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                             <HistoryIcon />
-                            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Recent sync runs</h3>
+                            <h3 className="text-base font-semibold text-zinc-100">Recent sync runs</h3>
                         </div>
                         <span className="text-[11px] text-zinc-500">{runs.length} recorded</span>
                     </header>
@@ -484,58 +616,40 @@ export const N8nSyncPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps) 
                         <p className="text-xs leading-5 text-zinc-500" data-n8n-runs-loading>Loading runs…</p>
                     ) : runs.length === 0 ? (
                         <p className="text-xs leading-5 text-zinc-500" data-n8n-runs-empty>
-                            No sync runs yet. Use <span className="font-medium">Run Sync Snapshot</span> to record one.
+                            No sync runs yet. Use <span className="font-medium text-zinc-300">Run Sync Snapshot</span> to record one.
                         </p>
                     ) : (
-                        <div className="-mx-1 overflow-x-auto px-1">
-                            <table className="w-full min-w-[520px] border-collapse text-left text-xs" data-n8n-runs>
-                                <thead>
-                                    <tr className="text-[11px] uppercase tracking-wide text-zinc-500">
-                                        <th scope="col" className="border-b border-zinc-200 py-1.5 pr-3 font-medium dark:border-zinc-800">Run</th>
-                                        <th scope="col" className="border-b border-zinc-200 py-1.5 pr-3 font-medium dark:border-zinc-800">Status</th>
-                                        <th scope="col" className="border-b border-zinc-200 py-1.5 pr-3 font-medium dark:border-zinc-800">Tickets</th>
-                                        <th scope="col" className="border-b border-zinc-200 py-1.5 pr-3 font-medium dark:border-zinc-800">Summary</th>
-                                        <th scope="col" className="border-b border-zinc-200 py-1.5 font-medium dark:border-zinc-800">When</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {runs.map(run => (
-                                        <tr key={run.id} data-n8n-run-id={run.id} className="align-top">
-                                            <td className="border-b border-zinc-100 py-2 pr-3 dark:border-zinc-900">
-                                                <span className="font-mono text-[11px] text-zinc-700 dark:text-zinc-300" title={run.id}>
-                                                    {shortRunId(run.id)}
-                                                </span>
-                                                <p className="mt-0.5 text-[11px] text-zinc-500">by {run.triggered_by || 'unknown'}</p>
-                                            </td>
-                                            <td className="border-b border-zinc-100 py-2 pr-3 dark:border-zinc-900">
-                                                <RunStatusPill status={run.status} />
-                                            </td>
-                                            <td className="border-b border-zinc-100 py-2 pr-3 tabular-nums dark:border-zinc-900">{run.ticket_count}</td>
-                                            <td className="max-w-[280px] border-b border-zinc-100 py-2 pr-3 text-zinc-600 dark:border-zinc-900 dark:text-zinc-400">
-                                                {run.summary || '—'}
-                                            </td>
-                                            <td className="whitespace-nowrap border-b border-zinc-100 py-2 text-zinc-600 dark:border-zinc-900 dark:text-zinc-400">
-                                                {formatWhen(run.created_at)}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                        <ul className="flex flex-col gap-2" data-n8n-runs>
+                            {runs.map(run => (
+                                <li key={run.id} data-n8n-run-id={run.id} className="app-panel-muted flex flex-col gap-1 p-4">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <RunStatusPill status={run.status} />
+                                        <span className="font-mono text-[11px] text-zinc-400" title={run.id}>{shortRunId(run.id)}</span>
+                                        <span className="ml-auto text-[11px] text-zinc-500">{formatWhen(run.created_at)}</span>
+                                    </div>
+                                    <p className="text-sm leading-5 text-zinc-300">{run.summary || 'No summary recorded.'}</p>
+                                    <p className="text-[11px] leading-4 text-zinc-500">
+                                        {run.ticket_count} ticket{run.ticket_count === 1 ? '' : 's'} · by {run.triggered_by || 'unknown'}
+                                    </p>
+                                </li>
+                            ))}
+                        </ul>
                     )}
-                </div>
+                </section>
 
-                <div className="app-panel flex flex-col gap-3 p-4 sm:p-5 lg:col-span-2">
+                <section className="app-panel flex flex-col gap-3 p-5 sm:p-6 lg:col-span-2">
                     <header className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                             <TicketIcon />
-                            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Recent tickets</h3>
+                            <h3 className="text-base font-semibold text-zinc-100">Recent tickets</h3>
                         </div>
-                        <span className="text-[11px] text-zinc-500">Quick status</span>
+                        <span className="text-[11px] text-zinc-500">
+                            {openTickets === null ? 'Quick status' : `${openTickets} open`}
+                        </span>
                     </header>
 
                     {ticketError && (
-                        <p role="alert" data-n8n-ticket-error className="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-xs leading-5 text-red-700 dark:text-red-300">
+                        <p role="alert" data-n8n-ticket-error className="rounded-lg border border-red-500/40 p-3 text-sm text-red-500">
                             {ticketError}
                         </p>
                     )}
@@ -549,14 +663,10 @@ export const N8nSyncPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps) 
                     ) : (
                         <ul className="flex flex-col gap-2" data-n8n-tickets>
                             {tickets.map(ticket => (
-                                <li
-                                    key={ticket.id}
-                                    data-n8n-ticket-id={ticket.id}
-                                    className="flex flex-col gap-1.5 border-b border-zinc-100 pb-2 last:border-b-0 last:pb-0 dark:border-zinc-900"
-                                >
+                                <li key={ticket.id} data-n8n-ticket-id={ticket.id} className="app-panel-muted flex flex-col gap-1.5 p-4">
                                     <div className="flex items-start justify-between gap-2">
                                         <div className="min-w-0">
-                                            <p className="truncate text-xs font-medium text-zinc-900 dark:text-zinc-100" title={ticket.title}>
+                                            <p className="truncate text-sm font-medium text-zinc-100" title={ticket.title}>
                                                 {ticket.title}
                                             </p>
                                             <p className="mt-0.5 text-[11px] text-zinc-500">
@@ -565,7 +675,7 @@ export const N8nSyncPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps) 
                                                 {ticket.updatedAt ? ` · ${formatWhen(ticket.updatedAt)}` : ''}
                                             </p>
                                         </div>
-                                        <span className={`inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${ticketStatusTone(ticket.status)}`}>
+                                        <span className={`inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${ticketStatusTone(ticket.status)}`}>
                                             {TICKET_STATUSES.find(entry => entry.id === ticket.status)?.label ?? ticket.status}
                                         </span>
                                     </div>
@@ -579,7 +689,7 @@ export const N8nSyncPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps) 
                                             }}
                                             disabled={pendingTicket === ticket.id}
                                             data-n8n-ticket-status-select={ticket.id}
-                                            className="app-control h-7 w-full px-2 text-[11px]"
+                                            className="app-control h-8 w-full px-2 text-[11px]"
                                         >
                                             {TICKET_STATUSES.map(entry => (
                                                 <option key={entry.id} value={entry.id}>{entry.label}</option>
@@ -594,132 +704,14 @@ export const N8nSyncPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps) 
                     <p className="mt-auto text-[11px] leading-4 text-zinc-500">
                         Status changes are applied by the host and require the write permission.
                     </p>
-                </div>
-            </div>
-
-            <div className="app-panel flex flex-col gap-3 p-4 sm:p-5">
-                <header className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                        <ShieldIcon />
-                        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">n8n configuration</h3>
-                    </div>
-                    <span className="text-[11px] text-zinc-500">Administrator only</span>
-                </header>
-
-                {configState === 'forbidden' ? (
-                    <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-xs leading-5 text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400" data-n8n-config-forbidden>
-                        Administrator access is required to read or change the n8n integration configuration.
-                    </p>
-                ) : configState === 'loading' ? (
-                    <p className="text-xs leading-5 text-zinc-500" data-n8n-config-loading>Loading configuration…</p>
-                ) : (
-                    <>
-                        {configError && (
-                            <p role="alert" data-n8n-config-error className="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-xs leading-5 text-red-700 dark:text-red-300">
-                                {configError}
-                            </p>
-                        )}
-                        {configSaved && (
-                            <p role="status" data-n8n-config-saved className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2 text-xs leading-5 text-emerald-800 dark:text-emerald-300">
-                                Configuration saved. Empty secret fields keep the stored values.
-                            </p>
-                        )}
-
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <label className="flex flex-col gap-1">
-                                <span className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">Refresh webhook URL</span>
-                                <input
-                                    value={refreshUrl}
-                                    onChange={event => setRefreshUrl(event.target.value.slice(0, MAX_URL_LENGTH))}
-                                    maxLength={MAX_URL_LENGTH}
-                                    placeholder="https://n8n.example.com/webhook/ticket-refresh"
-                                    spellCheck={false}
-                                    disabled={savingConfig}
-                                    data-n8n-config-refresh-url
-                                    className="app-control h-9 w-full px-3 text-xs"
-                                />
-                                <span className="text-[11px] leading-4 text-zinc-500">
-                                    Leave empty to record snapshots without a configured n8n webhook.
-                                </span>
-                            </label>
-
-                            <label className="flex flex-col gap-1">
-                                <span className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">Refresh webhook secret</span>
-                                <input
-                                    type="password"
-                                    value={refreshSecret}
-                                    onChange={event => setRefreshSecret(event.target.value.slice(0, MAX_URL_LENGTH))}
-                                    maxLength={MAX_URL_LENGTH}
-                                    autoComplete="new-password"
-                                    placeholder={config.hasRefreshSecret ? 'Stored — leave blank to keep' : 'Not set'}
-                                    disabled={savingConfig}
-                                    data-n8n-config-refresh-secret
-                                    className="app-control h-9 w-full px-3 text-xs"
-                                />
-                                <span className="text-[11px] leading-4 text-zinc-500">
-                                    {config.hasRefreshSecret ? 'A secret is stored. It is never returned by the API.' : 'No secret stored yet. It is never returned by the API.'}
-                                </span>
-                            </label>
-
-                            <label className="flex flex-col gap-1">
-                                <span className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">n8n tables base URL</span>
-                                <input
-                                    value={tablesBaseUrl}
-                                    onChange={event => setTablesBaseUrl(event.target.value.slice(0, MAX_URL_LENGTH))}
-                                    maxLength={MAX_URL_LENGTH}
-                                    placeholder="https://n8n.example.com/api/v1"
-                                    spellCheck={false}
-                                    disabled={savingConfig}
-                                    data-n8n-config-tables-url
-                                    className="app-control h-9 w-full px-3 text-xs"
-                                />
-                                <span className="text-[11px] leading-4 text-zinc-500">
-                                    Base URL used for n8n Data Tables reads.
-                                </span>
-                            </label>
-
-                            <label className="flex flex-col gap-1">
-                                <span className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">n8n tables API key</span>
-                                <input
-                                    type="password"
-                                    value={tablesApiKey}
-                                    onChange={event => setTablesApiKey(event.target.value.slice(0, MAX_URL_LENGTH))}
-                                    maxLength={MAX_URL_LENGTH}
-                                    autoComplete="new-password"
-                                    placeholder={config.hasTablesApiKey ? 'Stored — leave blank to keep' : 'Not set'}
-                                    disabled={savingConfig}
-                                    data-n8n-config-tables-key
-                                    className="app-control h-9 w-full px-3 text-xs"
-                                />
-                                <span className="text-[11px] leading-4 text-zinc-500">
-                                    {config.hasTablesApiKey ? 'An API key is stored. It is never returned by the API.' : 'No API key stored yet. It is never returned by the API.'}
-                                </span>
-                            </label>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-[11px] leading-4 text-zinc-500">
-                                Saved in this plugin’s own settings store. Secrets never leave the server.
-                            </p>
-                            <button
-                                type="button"
-                                onClick={() => { void saveConfig(); }}
-                                disabled={savingConfig}
-                                data-n8n-config-save
-                                className="app-primary-button text-xs"
-                            >
-                                {savingConfig ? 'Saving…' : 'Save configuration'}
-                            </button>
-                        </div>
-                    </>
-                )}
+                </section>
             </div>
 
             <p className="flex items-center gap-1.5 px-1 text-[11px] leading-4 text-zinc-500">
                 <ClockIcon />
                 Runs are recorded in this plugin’s own schema. n8n secrets stay write-only on the host.
             </p>
-        </section>
+        </div>
     );
 };
 
@@ -759,7 +751,7 @@ export const N8nSyncSummaryWidget = ({ accountDisplayName }: WidgetProps) => {
         <section className="app-panel flex h-full flex-col gap-2 p-4" data-plugin-extension="n8n-sync-summary">
             <header className="flex flex-col gap-0.5">
                 <p className="app-eyebrow">n8n Sync</p>
-                <h3 className="app-title">Ticket synchronization</h3>
+                <h3 className="text-base font-semibold">Ticket synchronization</h3>
             </header>
 
             {failed ? (
