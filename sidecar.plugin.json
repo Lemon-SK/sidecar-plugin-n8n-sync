@@ -2,7 +2,7 @@
   "id": "plugin.n8n-sync",
   "name": "n8n Ticket Sync",
   "description": "n8n ticket synchronization console, webhook configuration, run history, and ticket status sync.",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "sidecarCompat": "^1.1.0",
   "defaultState": "disabled",
   "dependencies": ["plugin.tickets"],
@@ -30,7 +30,13 @@
   ],
   "extensions": {
     "nav": [
-      { "id": "n8n-sync-nav", "label": "n8n Sync", "href": "/p/plugin.n8n-sync", "requiresPermission": "manage_settings" }
+      {
+        "id": "n8n-sync-nav",
+        "label": "n8n Sync",
+        "href": "/p/plugin.n8n-sync",
+        "icon": "assets/nav-icon.svg",
+        "requiresPermission": "manage_settings"
+      }
     ],
     "dashboardWidgets": [
       {

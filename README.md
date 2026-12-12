@@ -6,7 +6,7 @@ panel that updates tickets through the host API.
 
 | File | Purpose |
 | --- | --- |
-| `sidecar.plugin.json` | Manifest: id, version, `sidecarCompat: ^1.1.0`, `permissions`, `storage`, `pages`, `apiRoutes`, declarative `extensions` (`nav`, `dashboardWidgets`). |
+| `sidecar.plugin.json` | Manifest: id, version (`1.2.1`), `sidecarCompat: ^1.1.0`, `dependencies: ["plugin.tickets"]`, `permissions`, `storage`, `pages`, `apiRoutes`, declarative `extensions` (`nav`, `dashboardWidgets`). |
 | `index.tsx` | Client half, bundled to `dist/client.mjs`: `N8nSyncPage` (`n8n-sync-home`) and `N8nSyncSummaryWidget` (`n8n-sync-summary`). Imports only `react`; icons are inline SVG. |
 | `server.ts` | Server half, bundled to `dist/server.mjs`: the five API handlers and the `n8n-sync-context` AI provider. Imports only `zod`; the n8n configuration is owned entirely here via `ctx.store` + `ctx.secrets`. |
 | `migrations/0001_init.sql` | The plugin's `n8n_sync_runs` table plus a `(created_at DESC)` index, unqualified SQL in its own schema. |
@@ -77,11 +77,14 @@ on the host side, so a non-administrator cannot change or clear a secret even if
   `ctx.secrets` refuses `set` / `delete` to non-administrators.
 - `permissions` in the manifest is review metadata, not a sandbox: a plugin is trusted code.
 
+## Dependencies
+
+Since `v1.2.0`, this plugin declares `"dependencies": ["plugin.tickets"]` in `sidecar.plugin.json` (and `requires: [plugin.tickets]` in the host's `config/plugin-catalog.yaml`). **Tickets** (`plugin.tickets`) must be installed and enabled before `plugin.n8n-sync` can be enabled, and Sidecar will refuse to disable `plugin.tickets` while `plugin.n8n-sync` is enabled.
+
 ## Install
 
-1. Sign in as an administrator and open **Settings → Modules**.
-2. **Install Plugin → Local folder**, pointing at this folder. The manifest `id` identifies it; it is installed as
-   `plugin.n8n-sync` and seeded **disabled**.
+1. Ensure **Tickets** (`plugin.tickets`) is installed and enabled in **Settings → Modules**.
+2. Install **n8n Ticket Sync** with one click from **Available to Install** (built-in catalog), or choose **Install Plugin → Local folder / Git repo** and point it at this repository. It is installed as `plugin.n8n-sync` and seeded **disabled**.
 3. Enable it. `migrations/0001_init.sql` runs the first time the plugin's schema is opened (`plg_n8n_sync_<hash>`).
 4. Open **n8n Sync** in the navigation or go to `/p/plugin.n8n-sync`.
 
